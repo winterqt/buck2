@@ -133,6 +133,7 @@ members = [
   "app/buck2_query_parser",
   "app/buck2_re_configuration",
   "app/buck2_resource_control",
+  "app/buck2_sandbox",
   "app/buck2_server",
   "app/buck2_server_commands",
   "app/buck2_server_ctx",
@@ -297,6 +298,7 @@ buck2_query_impls = { path = "app/buck2_query_impls" }
 buck2_query_parser = { path = "app/buck2_query_parser" }
 buck2_re_configuration = { path = "app/buck2_re_configuration" }
 buck2_resource_control = { path = "app/buck2_resource_control" }
+buck2_sandbox = { path = "app/buck2_sandbox" }
 buck2_server = { path = "app/buck2_server" }
 buck2_server_commands = { path = "app/buck2_server_commands" }
 buck2_server_ctx = { path = "app/buck2_server_ctx" }
@@ -392,6 +394,7 @@ ipnetwork = { version = "0.21.1", features = ["serde"] }
 is_proc_translated = "0.1.1"
 itertools = "0.15.0"
 jiff = { version = "0.2.37", features = ["serde", "tzdb-bundle-always"] }
+landlock = "0.4"
 libc = "0.2.186"
 linked-hash-map = { version = "0.5", features = ["serde_impl"] }
 linkme = { version = "0.3.37", features = ["used_linker"] }
