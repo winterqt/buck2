@@ -14,7 +14,30 @@ pub mod symlink_farm;
 #[cfg(target_os = "linux")]
 pub mod landlock;
 
+use std::path::PathBuf;
+
 use buck2_core::execution_types::executor_config::LocalSandboxMode;
+
+/// Collect the read/write paths to pass to the forkserver for sandbox enforcement.
+pub struct SandboxPaths {
+    pub read_paths: Vec<String>,
+    pub write_paths: Vec<String>,
+}
+
+impl SandboxPaths {
+    pub fn new(read_paths: Vec<PathBuf>, write_paths: Vec<PathBuf>) -> Self {
+        Self {
+            read_paths: read_paths
+                .into_iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect(),
+            write_paths: write_paths
+                .into_iter()
+                .map(|p| p.to_string_lossy().into_owned())
+                .collect(),
+        }
+    }
+}
 
 /// Resolve the effective sandbox mode based on platform capabilities.
 /// On non-Unix platforms, sandboxing is not available.

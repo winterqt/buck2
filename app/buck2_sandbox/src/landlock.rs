@@ -182,24 +182,3 @@ pub fn setup_landlock_pre_exec(cmd: &mut Command, rules: LandlockRules) {
         });
     }
 }
-
-/// Collect the read/write paths to pass to the forkserver for Landlock enforcement.
-pub struct LandlockPaths {
-    pub read_paths: Vec<String>,
-    pub write_paths: Vec<String>,
-}
-
-impl LandlockPaths {
-    pub fn new(read_paths: Vec<PathBuf>, write_paths: Vec<PathBuf>) -> Self {
-        Self {
-            read_paths: read_paths
-                .into_iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect(),
-            write_paths: write_paths
-                .into_iter()
-                .map(|p| p.to_string_lossy().into_owned())
-                .collect(),
-        }
-    }
-}

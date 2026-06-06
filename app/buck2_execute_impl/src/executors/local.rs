@@ -206,9 +206,7 @@ impl LocalExecutor {
         freeze_rx: impl ActionFreezeEventReceiver,
         network_access: Option<NetworkAccess>,
         sandbox_root: Option<&'a std::path::Path>,
-        #[cfg(target_os = "linux")] landlock_paths: Option<
-            &'a buck2_sandbox::landlock::LandlockPaths,
-        >,
+        #[cfg(target_os = "linux")] sandbox_paths: Option<&'a buck2_sandbox::SandboxPaths>,
     ) -> impl futures::future::Future<Output = buck2_error::Result<CommandResult>> + Send + 'a {
         async move {
             let effective_root = match sandbox_root {
@@ -225,7 +223,7 @@ impl LocalExecutor {
                 ForkserverAccess::Client(forkserver) => {
                     #[cfg(target_os = "linux")]
                     let landlock_config =
-                        landlock_paths.map(|paths| buck2_forkserver_proto::LandlockConfig {
+                        sandbox_paths.map(|paths| buck2_forkserver_proto::SandboxConfig {
                             read_paths: paths.read_paths.clone(),
                             write_paths: paths.write_paths.clone(),
                         });
@@ -265,7 +263,7 @@ impl LocalExecutor {
 
                     // Apply Landlock rules directly for the non-forkserver path.
                     #[cfg(target_os = "linux")]
-                    if let Some(paths) = landlock_paths {
+                    if let Some(paths) = sandbox_paths {
                         let read_paths: Vec<std::path::PathBuf> = paths
                             .read_paths
                             .iter()
@@ -338,7 +336,7 @@ impl LocalExecutor {
         freeze_rx: impl ActionFreezeEventReceiver,
         network_access: Option<NetworkAccess>,
         sandbox_root: Option<&std::path::Path>,
-        #[cfg(target_os = "linux")] landlock_paths: Option<&buck2_sandbox::landlock::LandlockPaths>,
+        #[cfg(target_os = "linux")] sandbox_paths: Option<&buck2_sandbox::SandboxPaths>,
     ) -> Result<
         (
             TimeSpan,
@@ -433,7 +431,7 @@ impl LocalExecutor {
                         network_access,
                         sandbox_root,
                         #[cfg(target_os = "linux")]
-                        landlock_paths,
+                        sandbox_paths,
                     )
                     .await
                 };
@@ -466,7 +464,7 @@ impl LocalExecutor {
         env: &[(&str, StrOrOsStr<'_>)],
         network_access: Option<NetworkAccess>,
         sandbox_root: Option<&std::path::Path>,
-        #[cfg(target_os = "linux")] landlock_paths: Option<&buck2_sandbox::landlock::LandlockPaths>,
+        #[cfg(target_os = "linux")] sandbox_paths: Option<&buck2_sandbox::SandboxPaths>,
     ) -> Result<
         (
             TimeSpan,
@@ -558,7 +556,7 @@ impl LocalExecutor {
                     network_access,
                     sandbox_root,
                     #[cfg(target_os = "linux")]
-                    landlock_paths,
+                    sandbox_paths,
                 )
                 .await;
 
@@ -873,7 +871,7 @@ impl LocalExecutor {
                 network_access,
                 sandbox_root_path,
                 #[cfg(target_os = "linux")]
-                landlock_paths_ref,
+                sandbox_paths_ref,
             )
             .await
         {
@@ -1915,7 +1913,7 @@ mod unix {
         cgroup_path: Option<CgroupPathBuf>,
         freeze_rx: impl ActionFreezeEventReceiver,
         network_access: Option<NetworkAccess>,
-        landlock_config: Option<buck2_forkserver_proto::LandlockConfig>,
+        landlock_config: Option<buck2_forkserver_proto::SandboxConfig>,
     ) -> buck2_error::Result<CommandResult> {
         let exe = exe.as_ref();
 
@@ -1935,7 +1933,7 @@ mod unix {
             graceful_shutdown_timeout_s: None,
             command_cgroup: cgroup_path.map(|p| p.to_string()),
             network_access: network_access.map(|n| n.into()),
-            landlock: landlock_config,
+            sandbox: landlock_config,
         };
         apply_local_execution_environment(&mut req, working_directory, env, env_inheritance);
         forkserver

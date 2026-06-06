@@ -83,7 +83,7 @@ struct ValidatedCommand {
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     network_access: Option<buck2_data::NetworkAccess>,
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-    landlock: Option<buck2_forkserver_proto::LandlockConfig>,
+    sandbox: Option<buck2_forkserver_proto::SandboxConfig>,
 }
 
 impl ValidatedCommand {
@@ -99,7 +99,7 @@ impl ValidatedCommand {
             graceful_shutdown_timeout_s,
             command_cgroup,
             network_access,
-            landlock,
+            sandbox,
         } = cmd_request;
 
         let exe = OsStr::from_bytes(&exe);
@@ -138,7 +138,7 @@ impl ValidatedCommand {
                 .map(buck2_data::NetworkAccess::try_from)
                 .transpose()
                 .map_err(|v| internal_error!("Invalid network_access value: {}", v))?,
-            landlock,
+            sandbox,
         })
     }
 }
@@ -249,7 +249,7 @@ impl UnixForkserverService {
 
         // Apply Landlock rules if configured.
         #[cfg(target_os = "linux")]
-        if let Some(landlock_config) = &validated_cmd.landlock {
+        if let Some(landlock_config) = &validated_cmd.sandbox {
             let read_paths: Vec<PathBuf> = landlock_config
                 .read_paths
                 .iter()
