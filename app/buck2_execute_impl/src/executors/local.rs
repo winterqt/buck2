@@ -206,7 +206,9 @@ impl LocalExecutor {
         freeze_rx: impl ActionFreezeEventReceiver,
         network_access: Option<NetworkAccess>,
         sandbox_root: Option<&'a std::path::Path>,
-        #[cfg(target_os = "linux")] sandbox_paths: Option<&'a buck2_sandbox::SandboxPaths>,
+        #[cfg(any(target_os = "linux", target_os = "macos"))] sandbox_paths: Option<
+            &'a buck2_sandbox::SandboxPaths,
+        >,
     ) -> impl futures::future::Future<Output = buck2_error::Result<CommandResult>> + Send + 'a {
         async move {
             let effective_root = match sandbox_root {
@@ -221,14 +223,14 @@ impl LocalExecutor {
             let result = match &self.forkserver {
                 #[cfg(unix)]
                 ForkserverAccess::Client(forkserver) => {
-                    #[cfg(target_os = "linux")]
-                    let landlock_config =
+                    #[cfg(any(target_os = "linux", target_os = "macos"))]
+                    let sandbox_config =
                         sandbox_paths.map(|paths| buck2_forkserver_proto::SandboxConfig {
                             read_paths: paths.read_paths.clone(),
                             write_paths: paths.write_paths.clone(),
                         });
-                    #[cfg(not(target_os = "linux"))]
-                    let landlock_config = None;
+                    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+                    let sandbox_config = None;
 
                     unix::exec_via_forkserver(
                         forkserver,
@@ -243,7 +245,7 @@ impl LocalExecutor {
                         cgroup,
                         freeze_rx,
                         network_access,
-                        landlock_config,
+                        sandbox_config,
                     )
                     .await
                 }
@@ -280,6 +282,24 @@ impl LocalExecutor {
                         ) {
                             buck2_sandbox::landlock::setup_landlock_pre_exec(&mut cmd, rules);
                         }
+                    }
+
+                    // Apply Seatbelt rules directly for the non-forkserver path.
+                    #[cfg(target_os = "macos")]
+                    if let Some(paths) = sandbox_paths {
+                        let read_paths: Vec<std::path::PathBuf> = paths
+                            .read_paths
+                            .iter()
+                            .map(std::path::PathBuf::from)
+                            .collect();
+                        let write_paths: Vec<std::path::PathBuf> = paths
+                            .write_paths
+                            .iter()
+                            .map(std::path::PathBuf::from)
+                            .collect();
+                        let paths =
+                            buck2_sandbox::seatbelt::SeatbeltPaths::new(read_paths, write_paths);
+                        buck2_sandbox::seatbelt::setup_seatbelt_pre_exec(&mut cmd, &paths);
                     }
 
                     let alive = liveliness_observer
@@ -336,7 +356,9 @@ impl LocalExecutor {
         freeze_rx: impl ActionFreezeEventReceiver,
         network_access: Option<NetworkAccess>,
         sandbox_root: Option<&std::path::Path>,
-        #[cfg(target_os = "linux")] sandbox_paths: Option<&buck2_sandbox::SandboxPaths>,
+        #[cfg(any(target_os = "linux", target_os = "macos"))] sandbox_paths: Option<
+            &buck2_sandbox::SandboxPaths,
+        >,
     ) -> Result<
         (
             TimeSpan,
@@ -430,7 +452,7 @@ impl LocalExecutor {
                         freeze_rx,
                         network_access,
                         sandbox_root,
-                        #[cfg(target_os = "linux")]
+                        #[cfg(any(target_os = "linux", target_os = "macos"))]
                         sandbox_paths,
                     )
                     .await
@@ -464,7 +486,9 @@ impl LocalExecutor {
         env: &[(&str, StrOrOsStr<'_>)],
         network_access: Option<NetworkAccess>,
         sandbox_root: Option<&std::path::Path>,
-        #[cfg(target_os = "linux")] sandbox_paths: Option<&buck2_sandbox::SandboxPaths>,
+        #[cfg(any(target_os = "linux", target_os = "macos"))] sandbox_paths: Option<
+            &buck2_sandbox::SandboxPaths,
+        >,
     ) -> Result<
         (
             TimeSpan,
@@ -555,7 +579,7 @@ impl LocalExecutor {
                     freeze_rx,
                     network_access,
                     sandbox_root,
-                    #[cfg(target_os = "linux")]
+                    #[cfg(any(target_os = "linux", target_os = "macos"))]
                     sandbox_paths,
                 )
                 .await;
@@ -818,14 +842,16 @@ impl LocalExecutor {
             }
         });
 
-        // Build Landlock paths for kernel enforcement.
-        #[cfg(target_os = "linux")]
-        let landlock_paths_data;
-        #[cfg(target_os = "linux")]
-        let landlock_paths_ref: Option<&buck2_sandbox::landlock::LandlockPaths>;
+        // Build sandbox paths for kernel enforcement.
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let sandbox_paths_data;
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        let sandbox_paths_ref: Option<&buck2_sandbox::SandboxPaths>;
 
-        #[cfg(target_os = "linux")]
-        if effective_sandbox_mode == LocalSandboxMode::Landlock {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        if effective_sandbox_mode == LocalSandboxMode::Landlock
+            || effective_sandbox_mode == LocalSandboxMode::Seatbelt
+        {
             if let Some(sandbox_ref) = &sandbox {
                 let sandbox_root_str = sandbox_ref.root().to_owned();
                 // The sandbox root must be readable (contains the symlink farm)
@@ -847,14 +873,13 @@ impl LocalExecutor {
                 // because Landlock follows symlinks to real target paths.
                 let write_paths: Vec<std::path::PathBuf> =
                     vec![sandbox_root_str, self.root.as_path().join("buck-out")];
-                landlock_paths_data =
-                    buck2_sandbox::landlock::LandlockPaths::new(read_paths, write_paths);
-                landlock_paths_ref = Some(&landlock_paths_data);
+                sandbox_paths_data = buck2_sandbox::SandboxPaths::new(read_paths, write_paths);
+                sandbox_paths_ref = Some(&sandbox_paths_data);
             } else {
-                landlock_paths_ref = None;
+                sandbox_paths_ref = None;
             }
         } else {
-            landlock_paths_ref = None;
+            sandbox_paths_ref = None;
         }
 
         let (time_span, start_time, res, manager) = match self
@@ -870,7 +895,7 @@ impl LocalExecutor {
                 &env,
                 network_access,
                 sandbox_root_path,
-                #[cfg(target_os = "linux")]
+                #[cfg(any(target_os = "linux", target_os = "macos"))]
                 sandbox_paths_ref,
             )
             .await
@@ -1913,7 +1938,7 @@ mod unix {
         cgroup_path: Option<CgroupPathBuf>,
         freeze_rx: impl ActionFreezeEventReceiver,
         network_access: Option<NetworkAccess>,
-        landlock_config: Option<buck2_forkserver_proto::SandboxConfig>,
+        sandbox_config: Option<buck2_forkserver_proto::SandboxConfig>,
     ) -> buck2_error::Result<CommandResult> {
         let exe = exe.as_ref();
 
@@ -1933,7 +1958,7 @@ mod unix {
             graceful_shutdown_timeout_s: None,
             command_cgroup: cgroup_path.map(|p| p.to_string()),
             network_access: network_access.map(|n| n.into()),
-            sandbox: landlock_config,
+            sandbox: sandbox_config,
         };
         apply_local_execution_environment(&mut req, working_directory, env, env_inheritance);
         forkserver
@@ -2069,6 +2094,7 @@ mod tests {
                 futures::stream::pending(),
                 None,
                 None,
+                None,
             )
             .await?;
         assert_matches!(status, GatherOutputStatus::Finished { exit_code, .. } if exit_code == 0);
@@ -2138,6 +2164,7 @@ mod tests {
                 false,
                 None,
                 futures::stream::pending(),
+                None,
                 None,
                 None,
             )

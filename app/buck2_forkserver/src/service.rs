@@ -265,6 +265,23 @@ impl UnixForkserverService {
             buck2_sandbox::landlock::setup_landlock_pre_exec(&mut cmd, rules);
         }
 
+        // Apply Seatbelt rules if configured.
+        #[cfg(target_os = "macos")]
+        if let Some(seatbelt_config) = &validated_cmd.sandbox {
+            let read_paths: Vec<PathBuf> = seatbelt_config
+                .read_paths
+                .iter()
+                .map(PathBuf::from)
+                .collect();
+            let write_paths: Vec<PathBuf> = seatbelt_config
+                .write_paths
+                .iter()
+                .map(PathBuf::from)
+                .collect();
+            let paths = buck2_sandbox::seatbelt::SeatbeltPaths::new(read_paths, write_paths);
+            buck2_sandbox::seatbelt::setup_seatbelt_pre_exec(&mut cmd, &paths);
+        }
+
         // cmd: ready-to-spawn process command
         // miniperf_output: path to miniperf output file (if monitoring)
         Ok((cmd, miniperf_output))

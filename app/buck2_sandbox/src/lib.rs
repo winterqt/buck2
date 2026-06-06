@@ -14,6 +14,9 @@ pub mod symlink_farm;
 #[cfg(target_os = "linux")]
 pub mod landlock;
 
+#[cfg(target_os = "macos")]
+pub mod seatbelt;
+
 use std::path::PathBuf;
 
 use buck2_core::execution_types::executor_config::LocalSandboxMode;
@@ -60,7 +63,14 @@ pub fn effective_sandbox_mode(requested: LocalSandboxMode) -> LocalSandboxMode {
             );
             LocalSandboxMode::Symlink
         }
-        #[cfg(all(unix, not(target_os = "linux")))]
+        #[cfg(not(target_os = "macos"))]
+        LocalSandboxMode::Seatbelt => {
+            tracing::warn!(
+                "Seatbelt sandbox requested but not available on non-macOS, falling back to Symlink"
+            );
+            LocalSandboxMode::Symlink
+        }
+        #[cfg(all(unix, not(target_os = "linux"), not(target_os = "macos")))]
         LocalSandboxMode::Symlink | LocalSandboxMode::Native => LocalSandboxMode::Symlink,
         #[cfg(target_os = "linux")]
         LocalSandboxMode::Landlock | LocalSandboxMode::Native => {
@@ -73,7 +83,9 @@ pub fn effective_sandbox_mode(requested: LocalSandboxMode) -> LocalSandboxMode {
                 LocalSandboxMode::Symlink
             }
         }
-        #[cfg(target_os = "linux")]
+        #[cfg(target_os = "macos")]
+        LocalSandboxMode::Seatbelt | LocalSandboxMode::Native => LocalSandboxMode::Seatbelt,
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
         LocalSandboxMode::Symlink => LocalSandboxMode::Symlink,
     }
 }

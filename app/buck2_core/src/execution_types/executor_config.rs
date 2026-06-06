@@ -40,6 +40,9 @@ pub enum LocalSandboxMode {
     /// Symlink farm + Landlock kernel enforcement. Falls back to Symlink
     /// if Landlock unavailable.
     Landlock,
+    /// Symlink farm + Seatbelt kernel enforcement. Falls back to Symlink
+    /// if Seatbelt unavailable.
+    Seatbelt,
     /// Automatic: Landlock on Linux, Symlink elsewhere.
     Native,
 }
