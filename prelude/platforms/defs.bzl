@@ -21,6 +21,7 @@ def _execution_platform_impl(ctx: AnalysisContext) -> list[Provider]:
         executor_config = CommandExecutorConfig(
             local_enabled = True,
             remote_enabled = False,
+            local_sandbox_mode = "native",
             use_windows_path_separators = ctx.attrs.use_windows_path_separators,
         ),
     )

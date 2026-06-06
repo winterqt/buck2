@@ -22,7 +22,7 @@ pub fn setup_seatbelt_pre_exec(cmd: &mut Command, paths: &SeatbeltPaths) {
                 let ret =
                     sandbox_init_with_parameters(profile.as_ptr(), 0, ptr::null(), ptr::null_mut());
 
-                if ret > 0 {
+                if ret != 0 {
                     Err(std::io::Error::new(
                         std::io::ErrorKind::Other,
                         format!("got {ret} from sandbox_init_with_parameters"),
@@ -68,11 +68,14 @@ impl SeatbeltPaths {
         }
         profile.push_str(")\n");
 
-        profile.push_str("(allow file-read* process-exec");
+        profile.push_str("(allow file-read* file-read-metadata process-exec");
         for path in &self.read_paths {
             profile.push_str(&format!("\t(subpath \"{path}\")\n"));
         }
+        profile.push_str("\t(subpath \"/nix\")\n");
         profile.push_str(")\n");
+
+        tracing::debug!("generated sandbox profile:\n{profile}");
 
         profile
     }
