@@ -89,6 +89,11 @@ impl SymlinkFarm {
                 Ok(())
             };
 
+        // Are any of the inputs below an input themselves?
+        let inputs = inputs
+            .iter()
+            .filter(|i| !inputs.iter().filter(|j| i != j).any(|j| i.starts_with(j)));
+
         // Create symlinks for inputs.
         for input in inputs {
             let sandbox_path = sandbox_root.join(input.as_str());
