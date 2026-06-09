@@ -99,21 +99,28 @@ impl SymlinkFarm {
             let sandbox_path = sandbox_root.join(input.as_str());
             let real_path = project_root.join(input.as_str());
 
-            // Only create symlink if the target actually exists.
-            if real_path.exists() {
-                ensure_parent(&sandbox_path, &mut created_dirs)?;
-                match std::os::unix::fs::symlink(&real_path, &sandbox_path) {
-                    Ok(()) => {}
-                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-                    Err(e) => {
-                        return Err(buck2_error::Error::from(e)).with_buck_error_context(|| {
-                            format!(
-                                "Failed to symlink {} -> {}",
-                                sandbox_path.display(),
-                                real_path.display()
-                            )
-                        });
-                    }
+            let link_path = if real_path.is_symlink() {
+                // If it's a symlink, just copy the symlink itself (in case it's relative).
+                real_path.read_link()?
+            } else if real_path.exists() {
+                // Otherwise, only create the symlink if the target actually exists.
+                real_path
+            } else {
+                continue;
+            };
+
+            ensure_parent(&sandbox_path, &mut created_dirs)?;
+            match std::os::unix::fs::symlink(&link_path, &sandbox_path) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => {
+                    return Err(buck2_error::Error::from(e)).with_buck_error_context(|| {
+                        format!(
+                            "Failed to symlink {} -> {}",
+                            sandbox_path.display(),
+                            link_path.display()
+                        )
+                    });
                 }
             }
         }
@@ -178,7 +185,7 @@ impl SymlinkFarm {
             let src = sandbox_root.join(output.as_str());
             let dst = project_root.join(output.as_str());
 
-            if !src.exists() {
+            if !src.exists() && !src.is_symlink() {
                 // Output was not produced — the existing output validation
                 // in the executor will catch this.
                 continue;

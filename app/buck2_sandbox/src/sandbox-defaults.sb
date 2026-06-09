@@ -124,3 +124,4 @@
 
 (allow file-read-data (literal "/"))
 (allow file-read-metadata (subpath "/"))
+(allow process-exec-interpreter (literal "/usr/bin/env"))
